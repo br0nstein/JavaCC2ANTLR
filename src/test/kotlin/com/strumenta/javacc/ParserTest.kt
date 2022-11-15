@@ -1,18 +1,10 @@
 package com.strumenta.javacc
 
-import org.javacc.parser.Main
-import org.junit.Before
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
 
 class ParserTest {
-
-    @Before
-    fun setup() {
-        Main.reInitAll()
-    }
-
     companion object {
         fun runTest(fileBaseName: String) {
             val file = File("src/test/resources/parser/$fileBaseName.jj")

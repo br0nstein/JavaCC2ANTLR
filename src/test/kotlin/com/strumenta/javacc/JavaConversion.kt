@@ -6,8 +6,6 @@ import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.Vocabulary
 import org.antlr.v4.runtime.tree.TerminalNode
 import org.javacc.parser.JavaCCGlobals
-import org.javacc.parser.Main as javacc
-import org.junit.Before
 import org.junit.BeforeClass
 import org.slf4j.LoggerFactory
 import org.snt.inmemantlr.GenericParser
@@ -334,12 +332,6 @@ class JavaGrammarTest {
             val cl = specialClassLoader.loadClass("JavaLexer")
             this.vocabulary = cl.getField("VOCABULARY").get(null) as Vocabulary
         }
-
-        @Before
-        fun setupMethod() {
-            javacc.reInitAll()
-        }
-
     }
 
     @test

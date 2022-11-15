@@ -6,7 +6,8 @@ import java.io.FileInputStream
 
 data class JavaCCGrammar(val tokenRules: List<TokenProduction>, val parserRules: List<NormalProduction>, val changeStateFunctions: ChangeStateFunctions)
 
-fun loadJavaCCGrammar(javaCCGrammarFile: File) : JavaCCGrammar{
+fun loadJavaCCGrammar(javaCCGrammarFile: File) : JavaCCGrammar {
+    Main.reInitAll()
     val javaccParser = JavaCCParser(FileInputStream(javaCCGrammarFile))
     Options.init()
     javaccParser.javacc_input()

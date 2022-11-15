@@ -16,6 +16,7 @@ plugins {
     id 'antlr'
     id 'idea'
     id 'application'
+    id 'maven-publish'
 }
 
 repositories {
@@ -24,7 +25,7 @@ repositories {
 }
 
 project.group = "com.strumenta"
-project.version = "0.1"
+project.version = "1.0.0"
 
 mainClassName = "com.strumenta.javacc.JavaCCToAntlrConverter"
 
@@ -75,3 +76,16 @@ idea {
     }
 }
 
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            groupId = 'com.strumenta.javacc'
+            artifactId = 'JavaCC2ANTLR'
+            version = project.version
+            from components.java
+        }
+    }
+    repositories {
+        maven {}
+    }
+}
