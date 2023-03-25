@@ -8,7 +8,9 @@ import java.util.*
 abstract class AntlrRuleComponent {
     abstract var quantifier: Char?
 
-    abstract override fun toString(): String
+    override fun toString(): String = print(false)
+
+    abstract fun print(asRoot: Boolean): String
 
     fun quantify(newQuantifier: Char): AntlrRuleComponent {
         // Note that we nest it within a sequence if it's already quantified, to prevent concatenating quantifiers as doing
@@ -28,7 +30,7 @@ class AntlrSequence(val elements: List<AntlrRuleComponent>, override var quantif
         check(elements.size > 1 || (elements.size == 1 && elements[0].quantifier != null && quantifier != null))
     }
 
-    override fun toString(): String {
+    override fun print(asRoot: Boolean): String {
         val joined = elements.joinToString(" ")
         return if (quantifier != null) "($joined)$quantifier" else joined
     }
@@ -39,9 +41,13 @@ class AntlrChoice(val elements: List<AntlrRuleComponent>, override var quantifie
         check(elements.size > 1)
     }
 
-    override fun toString(): String {
-        val joined = elements.joinToString(" | ")
-        return if (quantifier != null) "($joined)$quantifier" else "($joined)"
+    override fun print(asRoot: Boolean): String {
+        val blockFormat = asRoot && quantifier == null
+        val separator = if (blockFormat) "\n    | " else " | "
+        val prefix = if (blockFormat) "\n    " else ""
+        val postfix = if (blockFormat) "\n    " else ""
+        val joined = elements.joinToString(separator, prefix, postfix)
+        return if (blockFormat) joined else if (quantifier != null) "($joined)$quantifier" else "($joined)"
     }
 }
 
@@ -50,7 +56,7 @@ class AntlrSingleElement(val element: String, override var quantifier: Char? = n
         check(element.isNotBlank())
     }
 
-    override fun toString(): String {
+    override fun print(asRoot: Boolean): String {
         return element + (quantifier ?: "")
     }
 }
@@ -139,7 +145,7 @@ private fun Expansion.processRule(lexerDefinitions: LexerDefinitions, parserRule
 }
 
 private fun Expansion.process(lexerDefinitions: LexerDefinitions, parserRuleNames: Set<String>): String? {
-    return this.processRule(lexerDefinitions, parserRuleNames)?.toString()
+    return this.processRule(lexerDefinitions, parserRuleNames)?.print(true)
 }
 
 private fun Any.toLexerCharSetRuleElement() : String {
@@ -258,8 +264,23 @@ private fun RegularExpression.getAntlrTokenName(): String {
 const val JAVACC_DEFAULT_MODE_NAME = "DEFAULT"
 const val ANTLR_DEFAULT_MODE_NAME = "DEFAULT_MODE"
 
+data class RuleDefinitionOverride(val body: String?, val commands: List<String>?) {
+    constructor(commands: List<String>) : this(null, commands)
+}
+
+private fun getRuleDefinitionOverride(name: String) : RuleDefinitionOverride? {
+  return when {
+      // https://issues.apache.org/jira/browse/CALCITE-5378
+      name.endsWith("SINGLE_LINE_COMMENT") -> RuleDefinitionOverride(commands = listOf("channel(HIDDEN)"))
+      else -> null
+  }
+};
+
 private fun RegExprSpec.toRuleDefinition(name: String, body: String, commands: List<String>) : RuleDefinition {
-    return RuleDefinition(name, body, commands.joinToString(", "), fragment=this.rexp.private_rexp)
+    val ruleDefOverride = getRuleDefinitionOverride(name)
+    val ruleBody = ruleDefOverride?.body ?: body
+    val ruleCommands = ruleDefOverride?.commands ?: commands
+    return RuleDefinition(name, ruleBody, ruleCommands.joinToString(", "), fragment=this.rexp.private_rexp)
 }
 
 private fun generateParserDefinitions(name: String, rulesDefinitions: List<NormalProduction>, lexerDefinitions: LexerDefinitions) : ParserDefinitions {

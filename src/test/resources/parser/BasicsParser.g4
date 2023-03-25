@@ -24,19 +24,34 @@ sequenceZeroOrMore : (LOREM IPSUM)*  ;
 
 sequenceOneOrMore : (LOREM IPSUM)+  ;
 
-choice : (DOLOR | SIT)  ;
+choice : 
+    DOLOR
+    | SIT
+      ;
 
-choiceWithLookahead : (DOLOR SIT | DOLOR AMET)  ;
+choiceWithLookahead : 
+    DOLOR SIT
+    | DOLOR AMET
+      ;
 
-tripleNestedChoice : (DOLOR | SIT)  ;
+tripleNestedChoice : 
+    DOLOR
+    | SIT
+      ;
 
 choiceWithDefaultAction : (DOLOR | SIT)?  ;
 
 choiceWithEmptySequence : (DOLOR | SIT)?  ;
 
-choiceOfSequences : (LOREM IPSUM | DOLOR SIT)  ;
+choiceOfSequences : 
+    LOREM IPSUM
+    | DOLOR SIT
+      ;
 
-choiceWithOptional : (LOREM IPSUM | (DOLOR SIT)?)  ;
+choiceWithOptional : 
+    LOREM IPSUM
+    | (DOLOR SIT)?
+      ;
 
 choiceEmpty :   ;
 
