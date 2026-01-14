@@ -250,14 +250,14 @@ public class JavaCCToAntlrConverter {
     }
 
     private static String getAntlrTokenName(RegularExpression rexp) {
-        if (rexp instanceof RJustName) {
-            String label = ((RJustName) rexp).label;
-            if (label.startsWith("_")) {
-                return "US" + label;
-            }
-            return label;
+        String label = rexp.label;
+        if (label == null || label.isEmpty()) {
+            return "";
         }
-        return "";
+        if (label.startsWith("_")) {
+            return "US" + label;
+        }
+        return label;
     }
 
     enum RuleType {
