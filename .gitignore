@@ -2,6 +2,7 @@
 .DS_Store
 bin
 build
+target
 out
 *.iml
 *.ipr

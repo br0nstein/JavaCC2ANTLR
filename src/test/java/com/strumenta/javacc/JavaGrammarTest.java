@@ -1,77 +1,36 @@
-package com.strumenta.javacc
+package com.strumenta.javacc;
 
-import com.strumenta.kolasu.parsing.ParseTreeLeaf
-import com.strumenta.kolasu.parsing.ParseTreeNode
-import org.antlr.v4.runtime.ParserRuleContext
-import org.antlr.v4.runtime.Vocabulary
-import org.antlr.v4.runtime.tree.TerminalNode
-import org.javacc.parser.JavaCCGlobals
-import org.junit.BeforeClass
-import org.slf4j.LoggerFactory
-import org.snt.inmemantlr.GenericParser
-import java.io.File
-import kotlin.test.assertEquals
-import org.junit.Test as test
+import com.strumenta.starlasu.parsing.ParseTreeLeaf;
+import com.strumenta.starlasu.parsing.ParseTreeNode;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Vocabulary;
+import org.antlr.v4.runtime.tree.TerminalNode;
+import org.javacc.parser.JavaCCGlobals;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.snt.inmemantlr.GenericParser;
+import org.snt.inmemantlr.memobjects.MemoryByteCode;
+import org.snt.inmemantlr.memobjects.MemoryTuple;
 
-internal class SpecialClassLoader(parent: ClassLoader) : ClassLoader(parent) {
+import java.io.File;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-    private val m = HashMap<String, ByteArray>()
-
-    /**
-     * find a class that is already loaded
-     *
-     * @param name class name
-     * @return the actual class
-     * @throws ClassNotFoundException if the class could not be found
-     */
-    @Throws(ClassNotFoundException::class)
-    override fun findClass(name: String): Class<*> {
-        var mbc: ByteArray? = m[name]
-        if (mbc == null) {
-            mbc = m[name.replace(".", "/")]
-            if (mbc == null) {
-                LOGGER.error("Could not find {}", name)
-                return super.findClass(name)
-            }
-        }
-        val bseq = mbc
-        return defineClass(name, bseq, 0, bseq.size)
-    }
-
-    /**
-     * add class to class loader
-     */
-    fun addClass(className: String, bytes: ByteArray) {
-        m[className] = bytes
-    }
-
-    companion object {
-
-        private val LOGGER = LoggerFactory.getLogger(SpecialClassLoader::class.java)
-    }
-
-}
-
-fun toParseTree(node: ParserRuleContext, vocabulary: Vocabulary) : ParseTreeNode {
-    val res = ParseTreeNode(node.javaClass.simpleName.removeSuffix("Context"))
-    node.children?.forEach { c ->
-        when (c) {
-            is ParserRuleContext -> res.child(toParseTree(c, vocabulary))
-            is TerminalNode -> res.child(ParseTreeLeaf(vocabulary.getSymbolicName(c.symbol.type), c.text))
-        }
-    }
-    return res
-}
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class JavaGrammarTest {
+    private static final Logger LOGGER = LoggerFactory.getLogger(JavaGrammarTest.class);
 
-    companion object {
-        private val LOGGER = LoggerFactory.getLogger(JavaGrammarTest::class.java)
-
-        private lateinit var genericParser : GenericParser
-        private lateinit var vocabulary : Vocabulary
-        private var succeeded = 0
-        private val quarantinedFiles = setOf(
+    private static GenericParser genericParser;
+    private static Vocabulary vocabulary;
+    private static int succeeded = 0;
+    private static final Set<String> QUARANTINED_FILES = new HashSet<>(Arrays.asList(
             "src/test/resources/guava-src/com/google/common/base/Ascii.java",
             "src/test/resources/guava-src/com/google/common/base/CaseFormat.java",
             "src/test/resources/guava-src/com/google/common/base/CharMatcher.java",
@@ -315,76 +274,151 @@ class JavaGrammarTest {
             "src/test/resources/guava-src/com/google/common/util/concurrent/WrappingExecutorService.java",
             "src/test/resources/guava-src/com/google/common/xml/XmlEscapers.java",
             "src/test/resources/guava-src/com/google/thirdparty/publicsuffix/PublicSuffixType.java",
-            "src/test/resources/guava-src/com/google/thirdparty/publicsuffix/TrieParser.java")
+            "src/test/resources/guava-src/com/google/thirdparty/publicsuffix/TrieParser.java"
+    ));
 
-        @BeforeClass
-        @JvmStatic fun setup() {
-            val file = File("src/test/resources/java.jj")
-            val grammarName = file.nameWithoutExtension.replaceFirstChar(Char::titlecase)
+    @BeforeAll
+    static void setup() throws Exception {
+        File file = new File("src/test/resources/java.jj");
+        String grammarName = capitalize(stripExtension(file.getName()));
 
-            JavaCCGlobals.reInit()
-            val javaCCGrammar = loadJavaCCGrammar(file)
-            val antlrGrammar = javaCCGrammar.convertToAntlr(grammarName)
-            this.genericParser = antlrGrammar.genericParser()
-            val element = genericParser.allCompiledObjects.find { it.isLexer }
-            val specialClassLoader = SpecialClassLoader(this::class.java.classLoader)
-            element!!.byteCodeObjects.forEach { specialClassLoader.addClass(it.className, it.bytes) }
-            val cl = specialClassLoader.loadClass("JavaLexer")
-            this.vocabulary = cl.getField("VOCABULARY").get(null) as Vocabulary
+        JavaCCGlobals.reInit();
+        JavaCCGrammar javaCCGrammar = JavaCCLoader.loadJavaCCGrammar(file);
+        AntlrGrammar antlrGrammar = javaCCGrammar.convertToAntlr(grammarName);
+        genericParser = antlrGrammar.genericParser();
+        MemoryTuple lexerTuple = null;
+        for (MemoryTuple tuple : genericParser.getAllCompiledObjects()) {
+            if (tuple.isLexer()) {
+                lexerTuple = tuple;
+                break;
+            }
         }
+        if (lexerTuple == null) {
+            throw new IllegalStateException("Unable to find compiled lexer");
+        }
+        SpecialClassLoader specialClassLoader = new SpecialClassLoader(JavaGrammarTest.class.getClassLoader());
+        for (MemoryByteCode byteCode : lexerTuple.getByteCodeObjects()) {
+            specialClassLoader.addClass(byteCode.getClassName(), byteCode.getBytes());
+        }
+        Class<?> lexerClass = specialClassLoader.loadClass("JavaLexer");
+        vocabulary = (Vocabulary) lexerClass.getField("VOCABULARY").get(null);
     }
 
-    @test
-    fun loadJavaParser() {
-        val code = "class A { }"
-        val ast = genericParser.parse(code)
-        val parseTree = toParseTree(ast, vocabulary)
-        assertEquals("CompilationUnit\n" +
-                "  Modifiers\n" +
-                "  ClassOrInterfaceDeclaration\n" +
-                "    T:CLASS[class]\n" +
-                "    SimpleName\n" +
-                "      Identifier\n" +
-                "        T:IDENTIFIER[A]\n" +
-                "    ClassOrInterfaceBody\n" +
-                "      T:LBRACE[{]\n" +
-                "      T:RBRACE[}]\n" +
-                "  T:EOF[<EOF>]\n", parseTree.multiLineString())
+    @Test
+    void loadJavaParser() throws Exception {
+        String code = "class A { }";
+        ParserRuleContext ast = genericParser.parse(code);
+        ParseTreeNode parseTree = toParseTree(ast, vocabulary);
+        assertEquals("CompilationUnit\n"
+                + "  Modifiers\n"
+                + "  ClassOrInterfaceDeclaration\n"
+                + "    T:CLASS[class]\n"
+                + "    SimpleName\n"
+                + "      Identifier\n"
+                + "        T:IDENTIFIER[A]\n"
+                + "    ClassOrInterfaceBody\n"
+                + "      T:LBRACE[{]\n"
+                + "      T:RBRACE[}]\n"
+                + "  T:EOF[<EOF>]\n", parseTree.multiLineString(""));
     }
 
-    @test
-    fun canParseAllGuava() {
-        val guavaSrc = File("src/test/resources/guava-src")
-        parseDir(guavaSrc)
-        LOGGER.warn("Skipped {} quarantined Java files ({} succeeded)", quarantinedFiles.size, succeeded)
+    @Test
+    void canParseAllGuava() {
+        File guavaSrc = new File("src/test/resources/guava-src");
+        parseDir(guavaSrc);
+        LOGGER.warn("Skipped {} quarantined Java files ({} succeeded)", QUARANTINED_FILES.size(), succeeded);
     }
 
-    private fun parseDir(src: File) {
-        src.listFiles().forEach {
-            if (it.isDirectory) {
-                parseDir(it)
-            } else if (it.isFile && it.extension == "java") {
+    private static void parseDir(File src) {
+        File[] files = src.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            if (file.isDirectory()) {
+                parseDir(file);
+            } else if (file.isFile() && file.getName().endsWith(".java")) {
                 try {
-                    parseJavaFile(it)
-                    if (quarantinedFiles.contains(it.toString())) {
-                        throw RuntimeException("Quarantined file $it succeeded, please update quarantined list")
+                    parseJavaFile(file);
+                    if (QUARANTINED_FILES.contains(file.toString())) {
+                        throw new RuntimeException("Quarantined file " + file + " succeeded, please update quarantined list");
                     }
-                } catch (e: Exception) {
-                    if (!quarantinedFiles.contains(it.toString())) {
-                        throw e
+                } catch (Exception e) {
+                    if (!QUARANTINED_FILES.contains(file.toString())) {
+                        if (e instanceof RuntimeException) {
+                            throw (RuntimeException) e;
+                        }
+                        throw new RuntimeException(e);
                     }
                 }
             }
         }
     }
 
-    private fun parseJavaFile(javaFile: File) {
-        println("Parsing $javaFile")
+    private static void parseJavaFile(File javaFile) {
+        System.out.println("Parsing " + javaFile);
         try {
-            genericParser.parse(javaFile)
-            succeeded++
-        } catch (e: Exception) {
-            throw RuntimeException("Issue parsing $javaFile", e)
+            genericParser.parse(javaFile);
+            succeeded++;
+        } catch (Exception e) {
+            throw new RuntimeException("Issue parsing " + javaFile, e);
+        }
+    }
+
+    private static ParseTreeNode toParseTree(ParserRuleContext node, Vocabulary vocabulary) {
+        String name = node.getClass().getSimpleName();
+        if (name.endsWith("Context")) {
+            name = name.substring(0, name.length() - "Context".length());
+        }
+        ParseTreeNode res = new ParseTreeNode(name);
+        List<?> children = node.children;
+        if (children != null) {
+            for (Object child : children) {
+                if (child instanceof ParserRuleContext) {
+                    res.child(toParseTree((ParserRuleContext) child, vocabulary));
+                } else if (child instanceof TerminalNode) {
+                    TerminalNode terminal = (TerminalNode) child;
+                    res.child(new ParseTreeLeaf(vocabulary.getSymbolicName(terminal.getSymbol().getType()), terminal.getText()));
+                }
+            }
+        }
+        return res;
+    }
+
+    private static String stripExtension(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
+    }
+
+    private static String capitalize(String value) {
+        if (value == null || value.isEmpty()) {
+            return value;
+        }
+        return Character.toUpperCase(value.charAt(0)) + value.substring(1);
+    }
+
+    private static final class SpecialClassLoader extends ClassLoader {
+        private final Map<String, byte[]> classes = new HashMap<>();
+
+        private SpecialClassLoader(ClassLoader parent) {
+            super(parent);
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            byte[] bytes = classes.get(name);
+            if (bytes == null) {
+                bytes = classes.get(name.replace(".", "/"));
+                if (bytes == null) {
+                    LOGGER.error("Could not find {}", name);
+                    return super.findClass(name);
+                }
+            }
+            return defineClass(name, bytes, 0, bytes.length);
+        }
+
+        private void addClass(String className, byte[] bytes) {
+            classes.put(className, bytes);
         }
     }
 }
